@@ -116,7 +116,21 @@ else:
             "DZZ 8077 - FELIPE",
             "UQK 9G88 - GABRIEL",
             "FYW 4D53 - GABRIEL",
-            "GFV 6F29 - JOALDO"
+            "GFV 6F29 - JOALDO",
+            "GKA 4135 - JONATHAN",
+            "EFV 7A69 - LEONARDO",
+            "GIU 7299 - LEONARDO",
+            "EVT 2J48 - MARCELO",
+            "REO 8I75 - MATEUS",
+            "FYI 2C21 - RICARDO",
+            "EJH 2A35 - PAULO",
+            "MIJ 4D49 - RICARDO",
+            "EMQ 4J42 - RICHELLY",
+            "RNV 8D38 - JOSE CARLOS",
+            "ETJ 0F18 - RODRIGO",
+            "RTZ 1C01 - RODRIGO M",
+            "IPS 5G83 - JOSE CARLOS",
+            "GZT 2E21 - VITOR"
         ]
     )
 
