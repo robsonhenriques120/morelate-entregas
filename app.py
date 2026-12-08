@@ -122,7 +122,7 @@ else:
             "GIU 7299 - LEONARDO",
             "EVT 2J48 - MARCELO",
             "REO 8I75 - MATEUS",
-            "FYI 2C21 - RICARDO",
+            "FYI 2C21 - MICAEL",
             "EJH 2A35 - PAULO",
             "MIJ 4D49 - RICARDO",
             "EMQ 4J42 - RICHELLY",
