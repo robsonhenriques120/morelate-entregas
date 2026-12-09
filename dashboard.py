@@ -1,3 +1,4 @@
+
 from datetime import datetime
 from zoneinfo import ZoneInfo
 import gspread
@@ -9,7 +10,6 @@ st.set_page_config(
     page_title="Morelate - Torre de Controle", page_icon="📊", layout="wide"
 )
 
-# --- TRAVA DE SEGURANÇA PARA O GESTOR ---
 if "autenticado" not in st.session_state:
     st.session_state.autenticado = False
 
@@ -40,7 +40,6 @@ if not st.session_state.autenticado:
                 st.error("❌ Senha incorreta.")
     st.stop()
 
-# --- ESTILO VISUAL EXECUTIVO ORIGINAL ---
 st.markdown(
     """
     <style>
@@ -60,29 +59,26 @@ st.markdown(
 )
 
 
-# Conexão direta retornando a planilha completa (para acessar as 2 abas)
 @st.cache_resource
 def conectar_planilha():
     credenciais_dict = dict(st.secrets["connections"]["gsheets"])
     cliente = gspread.service_account_from_dict(credenciais_dict)
     return cliente.open_by_key("1I3V8UxkeQyP1tO7TZIVbQk7HQrxv-FSsz5l3ChCMsV4")
 
-    # --- FUNÇÃO DE LIMPEZA DE NOTA FISCAL ---
+
 def limpar_nf(serie):
     return (
         serie.fillna("")
         .astype(str)
         .str.replace(r"\.0$", "", regex=True)
         .str.strip()
-        .str.lstrip("0") # Remove zeros à esquerda para garantir o cruzamento exato
+        .str.lstrip("0")
     )
 
-# Atualização automática a cada 30 segundos
-@st.fragment(run_every=30)
+    @st.fragment(run_every=30)
 def painel_ao_vivo():
     planilha = conectar_planilha()
-    
-    # Lendo as duas abas
+
     df_entregas = pd.DataFrame(planilha.worksheet("Entregas").get_all_records())
     df_jacsys = pd.DataFrame(planilha.worksheet("Romaneio_Jacsys").get_all_records())
 
@@ -110,25 +106,33 @@ def painel_ao_vivo():
         st.warning("Aguardando dados na aba 'Romaneio_Jacsys'...")
         return
 
-    # Padronizando colunas do Jacsys
     df_jacsys["NF_Limpa"] = limpar_nf(df_jacsys["NF"])
-    df_jacsys["Motorista"] = df_jacsys["Motorista"].fillna("Não informado").astype(str).str.strip()
-    df_jacsys["Transporte"] = df_jacsys["Transporte"].fillna("").astype(str).str.strip()
+    df_jacsys["Motorista"] = (
+        df_jacsys["Motorista"]
+        .fillna("Não informado")
+        .replace("", "Não informado")
+        .astype(str)
+        .str.strip()
+    )
+    df_jacsys["Placa"] = (
+        df_jacsys["Placa"]
+        .fillna("Sem Placa")
+        .replace("", "Sem Placa")
+        .astype(str)
+        .str.strip()
+    )
     df_jacsys["Cliente"] = df_jacsys["Cliente"].fillna("").astype(str).str.strip()
     df_jacsys["Bairro"] = df_jacsys["Bairro"].fillna("").astype(str).str.strip()
     df_jacsys["Cidade"] = df_jacsys["Cidade"].fillna("").astype(str).str.strip()
 
-    # Padronizando colunas das Baixas do App (Entregas)
     if not df_entregas.empty:
         df_entregas["NF_Limpa"] = limpar_nf(df_entregas["Nota_Fiscal"])
         df_entregas["Status"] = df_entregas["Status"].astype(str).str.strip()
         df_entregas["Motivo_Real"] = df_entregas["Motivo_Real"].fillna("N/A").astype(str).str.strip()
-        # Se a NF foi bipada mais de uma vez, mantém a baixa mais recente
         baixas_unicas = df_entregas.drop_duplicates(subset=["NF_Limpa"], keep="last")
     else:
         baixas_unicas = pd.DataFrame(columns=["NF_Limpa", "Status", "Motivo_Real", "Data_Hora", "Observações"])
 
-    # Cruzamento (Left Join: Tudo que saiu no Jacsys + o que já foi baixado no App)
     df_cruzado = pd.merge(
         df_jacsys,
         baixas_unicas[["NF_Limpa", "Status", "Motivo_Real"]],
@@ -136,7 +140,6 @@ def painel_ao_vivo():
         how="left",
     )
 
-    # Classificando a situação de cada nota do romaneio
     def definir_situacao(status):
         if pd.isna(status) or status == "":
             return "⏳ Faltante (Em Rota)"
@@ -148,27 +151,23 @@ def painel_ao_vivo():
 
     df_cruzado["Situacao_Atual"] = df_cruzado["Status"].apply(definir_situacao)
 
-    # Criando as 2 Abas principais do Painel
     aba1, aba2 = st.tabs(["📊 Acompanhamento ao Vivo (Jacsys x App)", "📈 Histórico & Gráficos de Recusa"])
 
-    # ================= ABA 1 =================
     with aba1:
-        # Filtro opcional por Transporte (Carga) ou Motorista
         col_f1, col_f2 = st.columns(2)
         with col_f1:
-            transportes = ["Todos"] + sorted(df_cruzado["Transporte"].unique().tolist())
-            transp_sel = st.selectbox("🚚 Filtrar por Transporte (Romaneio):", transportes)
-        with col_f2:
             motoristas = ["Todos"] + sorted(df_cruzado["Motorista"].unique().tolist())
             mot_sel = st.selectbox("👤 Filtrar por Motorista:", motoristas)
+        with col_f2:
+            placas = ["Todas"] + sorted(df_cruzado["Placa"].unique().tolist())
+            placa_sel = st.selectbox("🚚 Filtrar por Placa:", placas)
 
         df_aba1 = df_cruzado.copy()
-        if transp_sel != "Todos":
-            df_aba1 = df_aba1[df_aba1["Transporte"] == transp_sel]
         if mot_sel != "Todos":
             df_aba1 = df_aba1[df_aba1["Motorista"] == mot_sel]
+        if placa_sel != "Todas":
+            df_aba1 = df_aba1[df_aba1["Placa"] == placa_sel]
 
-        # KPIs Gerais da Carga
         total_romaneio = len(df_aba1)
         qtd_entregues = len(df_aba1[df_aba1["Situacao_Atual"] == "🟢 Entregue OK"])
         qtd_recusadas = len(df_aba1[df_aba1["Situacao_Atual"] == "🔴 Recusada / Cancelada"])
@@ -184,10 +183,9 @@ def painel_ao_vivo():
 
         st.divider()
 
-        # Resumo agrupado por Motorista
-        st.subheader("🚛 Status da Rota por Motorista")
+        st.subheader("🚛 Status da Rota por Motorista / Placa")
         resumo_motorista = (
-            df_aba1.groupby("Motorista")
+            df_aba1.groupby(["Motorista", "Placa"])
             .agg(
                 Total_NFs=("NF", "count"),
                 Entregues=("Situacao_Atual", lambda x: (x == "🟢 Entregue OK").sum()),
@@ -202,9 +200,13 @@ def painel_ao_vivo():
             * 100
         ).round(1)
 
+        resumo_motorista["App Ativo?"] = resumo_motorista.apply(
+            lambda r: "✅ Sim" if (r["Entregues"] + r["Recusadas"]) > 0 else "⚪ Sem baixas",
+            axis=1,
+        )
+
         st.dataframe(resumo_motorista, use_container_width=True, hide_index=True)
 
-        # Tabela detalhada das notas que ainda faltam entregar (ou recusadas)
         st.subheader("🔍 Detalhamento das Notas (Filtro por Situação)")
         filtro_sit = st.radio(
             "Mostrar notas:",
@@ -220,20 +222,17 @@ def painel_ao_vivo():
         elif filtro_sit == "🟢 Apenas Entregues":
             df_detalhe = df_detalhe[df_detalhe["Situacao_Atual"] == "🟢 Entregue OK"]
 
-        colunas_exibir = ["Transporte", "Motorista", "NF", "Cliente", "Bairro", "Cidade", "Situacao_Atual", "Motivo_Real"]
-        # Garante que só exibe colunas que realmente existem
+        colunas_exibir = ["Placa", "Motorista", "NF", "Cliente", "Bairro", "Cidade", "Situacao_Atual", "Motivo_Real"]
         colunas_validas = [c for c in colunas_exibir if c in df_detalhe.columns]
         st.dataframe(df_detalhe[colunas_validas], use_container_width=True, hide_index=True)
 
-         # ================= ABA 2 =================
-    with aba2:
+        with aba2:
         if df_entregas.empty:
             st.warning("Aguardando os primeiros registros na aba 'Entregas'...")
         else:
             df_entregas["Motorista"] = df_entregas["Motorista"].fillna("Não informado").astype(str).str.strip()
             df_entregas["Observações"] = df_entregas["Observações"].fillna("").astype(str).str.strip()
 
-            # Filtro rápido de data
             hoje_str = datetime.now(fuso_br).strftime("%d/%m/%Y")
             col_filtro1, col_filtro2 = st.columns([1, 3])
             with col_filtro1:
@@ -245,7 +244,6 @@ def painel_ao_vivo():
                 else df_entregas
             )
 
-            # Indicadores principais (KPIs)
             total = len(df_filtrado)
             entregues = len(df_filtrado[df_filtrado["Status"].str.contains("Entregue")])
             recusados = len(df_filtrado[df_filtrado["Status"].str.contains("Cancelado")])
@@ -259,7 +257,6 @@ def painel_ao_vivo():
 
             st.divider()
 
-            # Gráficos Lado a Lado
             g1, g2 = st.columns(2)
 
             with g1:
@@ -320,7 +317,6 @@ def painel_ao_vivo():
                 )
                 st.plotly_chart(fig_mot, use_container_width=True)
 
-            # Tabela de últimas ocorrências críticas
             st.subheader("🚨 Últimas Notas Recusadas (Para Ação Imediata)")
             ultimas_recusas = df_filtrado[
                 df_filtrado["Status"].str.contains("Cancelado")
