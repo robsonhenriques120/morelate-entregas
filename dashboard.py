@@ -1,4 +1,5 @@
 
+
 from datetime import datetime
 from zoneinfo import ZoneInfo
 import gspread
@@ -185,25 +186,20 @@ def renderizar_aba1(df_cruzado):
     def renderizar_aba2(df_entregas, fuso_br):
         if df_entregas.empty:
             st.warning("Aguardando os primeiros registros na aba 'Entregas'...")
-        return
+            return
+       
 
-    df_entregas["Motorista"] = (
-        df_entregas["Motorista"].fillna("Não informado").astype(str).str.strip()
+        df_entregas["Motorista"] = (
+            df_entregas["Motorista"].fillna("Não informado").astype(str).str.strip()
     )
-    df_entregas["Observações"] = (
-        df_entregas["Observações"].fillna("").astype(str).str.strip()
-    )
+        df_entregas["Observações"] = df_entregas["Observações"].fillna("").astype(str).str.strip()
 
     hoje_str = datetime.now(fuso_br).strftime("%d/%m/%Y")
     col_filtro1, col_filtro2 = st.columns([1, 3])
     with col_filtro1:
         apenas_hoje = st.toggle("📅 Filtrar apenas baixas de HOJE", value=False)
 
-    df_filtrado = (
-        df_entregas[df_entregas["Data_Hora"].astype(str).str.startswith(hoje_str)]
-        if apenas_hoje
-        else df_entregas
-    )
+    df_filtrado = df_entregas[df_entregas["Data_Hora"].astype(str).str.startswith(hoje_str)] if apenas_hoje else df_entregas
 
     total = len(df_filtrado)
     entregues = len(df_filtrado[df_filtrado["Status"].str.contains("Entregue")])
@@ -286,3 +282,45 @@ def renderizar_aba1(df_cruzado):
         )
     else:
         st.info("Nenhuma ocorrência de recusa registrada até o momento.")
+@st.fragment(run_every=30)
+def painel_ao_vivo():
+    planilha = conectar_planilha()
+    df_entregas = pd.DataFrame(planilha.worksheet("Entregas").get_all_records())
+    df_jacsys = pd.DataFrame(planilha.worksheet("Romaneio_Jacsys").get_all_records())
+    fuso_br = ZoneInfo("America/Sao_Paulo")
+    agora = datetime.now(fuso_br).strftime("%d/%m/%Y %H:%M:%S")
+    st.markdown(f"""<div class="top-banner"><div><h2 style="margin:0; color:white;">🚛 Torre de Controle - Entregas Morelate</h2><p style="margin:0; color:#D9F2E2;">Monitoramento em tempo real: Romaneio Jacsys x App Motorista</p></div><div style="text-align:right;"><span style="background:#085224; padding:8px 14px; border-radius:8px; font-weight:bold; color:white;">🟢 AO VIVO • Atualizado às {agora}</span></div></div>""", unsafe_allow_html=True)
+    if df_jacsys.empty:
+        st.warning("Aguardando dados na aba 'Romaneio_Jacsys'...")
+        return
+    df_jacsys["NF_Limpa"] = limpar_nf(df_jacsys["NF"])
+    df_jacsys["Motorista"] = df_jacsys["Motorista"].fillna("Não informado").replace("", "Não informado").astype(str).str.strip()
+    df_jacsys["Placa"] = df_jacsys["Placa"].fillna("Sem Placa").replace("", "Sem Placa").astype(str).str.strip()
+    df_jacsys["Cliente"] = df_jacsys["Cliente"].fillna("").astype(str).str.strip()
+    df_jacsys["Bairro"] = df_jacsys["Bairro"].fillna("").astype(str).str.strip()
+    df_jacsys["Cidade"] = df_jacsys["Cidade"].fillna("").astype(str).str.strip()
+    if not df_entregas.empty:
+        df_entregas["NF_Limpa"] = limpar_nf(df_entregas["Nota_Fiscal"])
+        df_entregas["Status"] = df_entregas["Status"].astype(str).str.strip()
+        df_entregas["Motivo_Real"] = df_entregas["Motivo_Real"].fillna("N/A").astype(str).str.strip()
+        baixas_unicas = df_entregas.drop_duplicates(subset=["NF_Limpa"], keep="last")
+    else:
+        baixas_unicas = pd.DataFrame(columns=["NF_Limpa", "Status", "Motivo_Real", "Data_Hora", "Observações"])
+    df_cruzado = pd.merge(df_jacsys, baixas_unicas[["NF_Limpa", "Status", "Motivo_Real"]], on="NF_Limpa", how="left")
+    def definir_situacao(status):
+        if pd.isna(status) or status == "":
+            return "⏳ Faltante (Em Rota)"
+        elif "Entregue" in status:
+            return "🟢 Entregue OK"
+        elif "Cancelado" in status:
+            return "🔴 Recusada / Cancelada"
+        return status
+    df_cruzado["Situacao_Atual"] = df_cruzado["Status"].apply(definir_situacao)
+    aba1, aba2 = st.tabs(["📊 Acompanhamento ao Vivo (Jacsys x App)", "📈 Histórico & Gráficos de Recusa"])
+    with aba1:
+        renderizar_aba1(df_cruzado)
+    with aba2:
+        renderizar_aba2(df_entregas, fuso_br)
+
+
+painel_ao_vivo()
