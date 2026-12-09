@@ -182,15 +182,12 @@ def renderizar_aba1(df_cruzado):
     st.dataframe(
         df_detalhe[colunas_validas], use_container_width=True, hide_index=True
     )
-    def renderizar_aba2(df_entregas, fuso_br):
-        if df_entregas.empty:
-            st.warning("Aguardando os primeiros registros na aba 'Entregas'...")
-            return
-       
+def renderizar_aba2(df_entregas, fuso_br):
+    if df_entregas.empty:
+        st.warning("Aguardando os primeiros registros na aba 'Entregas'...")
+        return
 
-        df_entregas["Motorista"] = (
-            df_entregas["Motorista"].fillna("Não informado").astype(str).str.strip()
-    )
+        df_entregas["Motorista"] = df_entregas["Motorista"].fillna("Não informado").astype(str).str.strip()
         df_entregas["Observações"] = df_entregas["Observações"].fillna("").astype(str).str.strip()
 
     hoje_str = datetime.now(fuso_br).strftime("%d/%m/%Y")
