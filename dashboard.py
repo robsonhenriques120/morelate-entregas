@@ -16,6 +16,7 @@ MOTORISTAS_MORELATE = [
     "EVALDO",
     "NIVALDO",
     "PAULO",
+    "MAURICIO",
     "RAMON",
     "RICARDO",
 ]
