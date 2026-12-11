@@ -104,7 +104,7 @@ tipo_motorista = st.radio(
 if tipo_motorista == "Motorista Morelate":
     motorista = st.selectbox(
         "👤 Entregador Morelate:",
-        ["Selecione...", "ALEXANDRE", "EVALDO", "NIVALDO", "PAULO", "RAMON", "RICARDO"]
+        ["Selecione...", "ALEXANDRE", "EVALDO", "NIVALDO", "PAULO", "MAURICIO", "RAMON", "RICARDO"]
     )
 else:
     motorista = st.selectbox(
