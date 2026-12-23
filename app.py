@@ -1,3 +1,4 @@
+
 import streamlit as st
 import gspread
 from google.oauth2.service_account import Credentials
@@ -61,7 +62,7 @@ st.markdown("""
 # Conexão segura e em cache com o Google Sheets via gspread
 @st.cache_resource
 def conectar_planilha():
-    base_url = "https://www.googleapis.com" + "/auth/"
+    base_url = "https://googleapis.com" + "/auth/"
     escopos = [
         base_url + "spreadsheets",
         base_url + "drive"
@@ -70,8 +71,8 @@ def conectar_planilha():
     creds = Credentials.from_service_account_info(credenciais_dict, scopes=escopos)
     cliente = gspread.authorize(creds)
     
-    # Abre a planilha pelo ID exato da base_entregas_morelate
-    planilha = cliente.open_by_key("1I3V8UxkeQyP1tO7TZIVbQk7HQrxv-FSsz5l3ChCMsV4")
+    # Abre a planilha nova base_entregas_morelate_v2
+    planilha = cliente.open_by_key("1DaKQFuGjk8gfxGPp4ekSIr49Uj_RD68U6-xD0xBlVVs")
     return planilha.sheet1
 
 # Logo centralizado
