@@ -62,10 +62,10 @@ st.markdown("""
 # Conexão segura e em cache com o Google Sheets via gspread
 @st.cache_resource
 def conectar_planilha():
-    base_url = "https://googleapis.com" + "/auth/"
     escopos = [
-        base_url + "spreadsheets",
-        base_url + "drive"
+        "https://googleapis.com",
+        "https://googleapis.com"
+    
     ]
     credenciais_dict = dict(st.secrets["connections"]["gsheets"])
     creds = Credentials.from_service_account_info(credenciais_dict, scopes=escopos)
