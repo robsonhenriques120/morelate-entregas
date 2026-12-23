@@ -1,7 +1,6 @@
 
 import streamlit as st
 import gspread
-from google.oauth2.service_account import Credentials
 import pandas as pd
 from datetime import datetime
 from zoneinfo import ZoneInfo
@@ -59,19 +58,11 @@ st.markdown("""
     </style>
 """, unsafe_allow_html=True)
 
-# Conexão segura e em cache com o Google Sheets via gspread
+# Conexão nativa, segura e sem URLs manuais com o Google Sheets
 @st.cache_resource
 def conectar_planilha():
-    escopos = [
-        "https://googleapis.com",
-        "https://googleapis.com"
-    
-    ]
     credenciais_dict = dict(st.secrets["connections"]["gsheets"])
-    creds = Credentials.from_service_account_info(credenciais_dict, scopes=escopos)
-    cliente = gspread.authorize(creds)
-    
-    # Abre a planilha nova base_entregas_morelate_v2
+    cliente = gspread.service_account_from_dict(credenciais_dict)
     planilha = cliente.open_by_key("1DaKQFuGjk8gfxGPp4ekSIr49Uj_RD68U6-xD0xBlVVs")
     return planilha.sheet1
 
