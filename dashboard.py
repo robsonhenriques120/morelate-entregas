@@ -1,4 +1,3 @@
-
 from datetime import datetime
 from zoneinfo import ZoneInfo
 import gspread
@@ -9,7 +8,7 @@ import streamlit as st
 st.set_page_config(page_title="Morelate - Torre de Controle", page_icon="📊", layout="wide")
 
 # ==============================================================================
-# 📋 LISTAS OFICIAIS DE MOTORISTAS (EDITE AQUI QUANDO ENTRAR/SAIR MOTORISTA/PLACA)
+# 📋 LISTAS OFICIAIS DE MOTORISTAS
 # ==============================================================================
 MOTORISTAS_MORELATE = [
     "ALEXANDRE",
@@ -84,11 +83,14 @@ st.markdown("""
     </style>
 """, unsafe_allow_html=True)
 
+# parte 2
+
 @st.cache_resource
 def conectar_planilha():
     credenciais_dict = dict(st.secrets["connections"]["gsheets"])
     cliente = gspread.service_account_from_dict(credenciais_dict)
-    return cliente.open_by_key("1I3V8UxkeQyP1tO7TZIVbQk7HQrxv-FSsz5l3ChCMsV4")
+    # Conectado à planilha nova base_entregas_morelate_v2
+    return cliente.open_by_key("1DaKQFuGjk8gfxGPp4ekSIr49Uj_RD68U6-xD0xBlVVs")
 
 def limpar_nf(serie):
     return serie.fillna("").astype(str).str.replace(r"\.0$", "", regex=True).str.strip().str.lstrip("0")
@@ -115,6 +117,7 @@ def classificar_motorista(row):
             return "🏢 Frota Morelate", mot_casa
 
     return "📦 Outros / Transportadora", mot_jacsys if mot_jacsys else "Não informado"
+
 def renderizar_aba1(df_cruzado):
     col_f1, col_f2, col_f3 = st.columns([1, 1.5, 1])
     with col_f1:
@@ -178,12 +181,17 @@ def renderizar_aba1(df_cruzado):
     colunas_exibir = ["Categoria", "Placa", "Motorista_Oficial", "NF", "Cliente", "Bairro", "Cidade", "Situacao_Atual", "Motivo_Real"]
     colunas_validas = [c for c in colunas_exibir if c in df_detalhe.columns]
     st.dataframe(df_detalhe[colunas_validas].rename(columns={"Motorista_Oficial": "Motorista"}), use_container_width=True, hide_index=True)
+
+    # parte 3
+
 def renderizar_aba2(df_entregas, fuso_br):
     if df_entregas.empty:
         st.warning("Aguardando os primeiros registros na aba 'Entregas'...")
         return
     df_entregas["Motorista"] = df_entregas["Motorista"].fillna("Não informado").astype(str).str.strip()
-    df_entregas["Observações"] = df_entregas["Observações"].fillna("").astype(str).str.strip()
+    col_obs = "Observações" if "Observações" in df_entregas.columns else ("Observacao" if "Observacao" in df_entregas.columns else None)
+    if col_obs:
+        df_entregas["Observações"] = df_entregas[col_obs].fillna("").astype(str).str.strip()
 
     hoje_str = datetime.now(fuso_br).strftime("%d/%m/%Y")
     col_filtro1, col_filtro2 = st.columns([1, 3])
@@ -208,7 +216,8 @@ def renderizar_aba2(df_entregas, fuso_br):
         st.subheader("⚠️ Motivos de Cancelamento / Recusa")
         df_recusas = df_filtrado[df_filtrado["Status"].str.contains("Cancelado")]
         if not df_recusas.empty:
-            contagem_motivos = df_recusas["Motivo_Real"].value_counts().reset_index()
+            col_mot = "Motivo_Real" if "Motivo_Real" in df_recusas.columns else "Motivo"
+            contagem_motivos = df_recusas[col_mot].value_counts().reset_index()
             contagem_motivos.columns = ["Motivo", "Quantidade"]
             fig_motivos = px.bar(contagem_motivos, x="Quantidade", y="Motivo", orientation="h", text="Quantidade", color_discrete_sequence=["#D9381E"])
             fig_motivos.update_layout(yaxis={"categoryorder": "total ascending"}, xaxis_title="", yaxis_title="", height=360, margin=dict(l=0, r=20, t=10, b=0))
@@ -234,50 +243,56 @@ def renderizar_aba2(df_entregas, fuso_br):
 def painel_ao_vivo():
     planilha = conectar_planilha()
     df_entregas = pd.DataFrame(planilha.worksheet("Entregas").get_all_records())
-    df_jacsys = pd.DataFrame(planilha.worksheet("Romaneio_Jacsys").get_all_records())
+    try:
+        df_jacsys = pd.DataFrame(planilha.worksheet("Romaneio_Jacsys").get_all_records())
+    except Exception:
+        df_jacsys = pd.DataFrame()
+
     fuso_br = ZoneInfo("America/Sao_Paulo")
     agora = datetime.now(fuso_br).strftime("%d/%m/%Y %H:%M:%S")
     st.markdown(f"""<div class="top-banner"><div><h2 style="margin:0; color:white;">🚛 Torre de Controle - Entregas Morelate</h2><p style="margin:0; color:#D9F2E2;">Monitoramento em tempo real: Romaneio Jacsys x App Motorista</p></div><div style="text-align:right;"><span style="background:#085224; padding:8px 14px; border-radius:8px; font-weight:bold; color:white;">🟢 AO VIVO • Atualizado às {agora}</span></div></div>""", unsafe_allow_html=True)
 
-    if df_jacsys.empty:
-        st.warning("Aguardando dados na aba 'Romaneio_Jacsys'...")
-        return
-
-    df_jacsys["NF_Limpa"] = limpar_nf(df_jacsys["NF"])
-    df_jacsys["Motorista"] = df_jacsys["Motorista"].fillna("").astype(str).str.strip()
-    df_jacsys["Placa"] = df_jacsys["Placa"].fillna("Sem Placa").replace("", "Sem Placa").astype(str).str.strip()
-    df_jacsys["Cliente"] = df_jacsys["Cliente"].fillna("").astype(str).str.strip()
-    df_jacsys["Bairro"] = df_jacsys["Bairro"].fillna("").astype(str).str.strip()
-    df_jacsys["Cidade"] = df_jacsys["Cidade"].fillna("").astype(str).str.strip()
-
-    if not df_entregas.empty:
-        df_entregas["NF_Limpa"] = limpar_nf(df_entregas["Nota_Fiscal"])
-        df_entregas["Status"] = df_entregas["Status"].astype(str).str.strip()
-        df_entregas["Motivo_Real"] = df_entregas["Motivo_Real"].fillna("N/A").astype(str).str.strip()
-        df_entregas["Motorista_App"] = df_entregas["Motorista"].fillna("").astype(str).str.strip()
-        baixas_unicas = df_entregas.drop_duplicates(subset=["NF_Limpa"], keep="last")
-    else:
-        baixas_unicas = pd.DataFrame(columns=["NF_Limpa", "Status", "Motivo_Real", "Motorista_App"])
-
-    df_cruzado = pd.merge(df_jacsys, baixas_unicas[["NF_Limpa", "Status", "Motivo_Real", "Motorista_App"]], on="NF_Limpa", how="left")
-
-    classificacao = df_cruzado.apply(classificar_motorista, axis=1)
-    df_cruzado["Categoria"] = [c[0] for c in classificacao]
-    df_cruzado["Motorista_Oficial"] = [c[1] for c in classificacao]
-
-    def definir_situacao(status):
-        if pd.isna(status) or status == "":
-            return "⏳ Faltante (Em Rota)"
-        elif "Entregue" in status:
-            return "🟢 Entregue OK"
-        elif "Cancelado" in status:
-            return "🔴 Recusada / Cancelada"
-        return status
-
-    df_cruzado["Situacao_Atual"] = df_cruzado["Status"].apply(definir_situacao)
     aba1, aba2 = st.tabs(["📊 Acompanhamento ao Vivo (Jacsys x App)", "📈 Histórico & Gráficos de Recusa"])
+
     with aba1:
-        renderizar_aba1(df_cruzado)
+        if df_jacsys.empty:
+            st.warning("Aguardando dados na aba 'Romaneio_Jacsys' da planilha...")
+        else:
+            df_jacsys["NF_Limpa"] = limpar_nf(df_jacsys["NF"])
+            df_jacsys["Motorista"] = df_jacsys["Motorista"].fillna("").astype(str).str.strip()
+            df_jacsys["Placa"] = df_jacsys["Placa"].fillna("Sem Placa").replace("", "Sem Placa").astype(str).str.strip()
+            df_jacsys["Cliente"] = df_jacsys["Cliente"].fillna("").astype(str).str.strip()
+            df_jacsys["Bairro"] = df_jacsys["Bairro"].fillna("").astype(str).str.strip()
+            df_jacsys["Cidade"] = df_jacsys["Cidade"].fillna("").astype(str).str.strip()
+
+            if not df_entregas.empty:
+                df_entregas["NF_Limpa"] = limpar_nf(df_entregas["Nota_Fiscal"])
+                df_entregas["Status"] = df_entregas["Status"].astype(str).str.strip()
+                col_mot = "Motivo_Real" if "Motivo_Real" in df_entregas.columns else "Motivo"
+                df_entregas["Motivo_Real"] = df_entregas[col_mot].fillna("N/A").astype(str).str.strip()
+                df_entregas["Motorista_App"] = df_entregas["Motorista"].fillna("").astype(str).str.strip()
+                baixas_unicas = df_entregas.drop_duplicates(subset=["NF_Limpa"], keep="last")
+            else:
+                baixas_unicas = pd.DataFrame(columns=["NF_Limpa", "Status", "Motivo_Real", "Motorista_App"])
+
+            df_cruzado = pd.merge(df_jacsys, baixas_unicas[["NF_Limpa", "Status", "Motivo_Real", "Motorista_App"]], on="NF_Limpa", how="left")
+
+            classificacao = df_cruzado.apply(classificar_motorista, axis=1)
+            df_cruzado["Categoria"] = [c[0] for c in classificacao]
+            df_cruzado["Motorista_Oficial"] = [c[1] for c in classificacao]
+
+            def definir_situacao(status):
+                if pd.isna(status) or status == "":
+                    return "⏳ Faltante (Em Rota)"
+                elif "Entregue" in status:
+                    return "🟢 Entregue OK"
+                elif "Cancelado" in status:
+                    return "🔴 Recusada / Cancelada"
+                return status
+
+            df_cruzado["Situacao_Atual"] = df_cruzado["Status"].apply(definir_situacao)
+            renderizar_aba1(df_cruzado)
+
     with aba2:
         renderizar_aba2(df_entregas, fuso_br)
 
